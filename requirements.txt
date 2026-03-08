@@ -1,0 +1,5 @@
+# Runtime dependencies for the yhz_geomet_hourly pipeline
+# Airflow itself is managed via the Docker image (apache/airflow:2.9.3-python3.11)
+# These packages are installed inside the container via _PIP_ADDITIONAL_REQUIREMENTS
+
+requests>=2.31.0

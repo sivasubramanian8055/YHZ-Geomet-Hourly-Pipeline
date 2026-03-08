@@ -1,1 +1,4 @@
 create_sqllite_db.R
+__pycache__/
+*.pyc
+*.pyo
