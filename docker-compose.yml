@@ -11,7 +11,7 @@
 #   docker compose up -d
 #
 # Default credentials: admin / admin
-# DAG: yhz_geomet_hourly (runs daily at 06:00 UTC)
+# DAG: yhz_geomet_hourly (runs daily at 04:00 UTC)
 
 version: "3.8"
 

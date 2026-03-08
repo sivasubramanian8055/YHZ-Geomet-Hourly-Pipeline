@@ -11,6 +11,7 @@ published by early morning, so this schedule provides a safe buffer.
 
 Tasks
 -----
+check     → Validates DB state; skips downstream tasks if data is already complete.
 extract   → Calls the Geomet API and returns raw JSON feature properties.
 transform → Renames fields, coerces numeric nulls to 0, attaches insert_time.
 load      → Inserts transformed rows into the SQLite table.
@@ -26,8 +27,9 @@ import os
 from datetime import datetime, timedelta
 
 from airflow import DAG
-from airflow.operators.python import PythonOperator
+from airflow.operators.python import PythonOperator, ShortCircuitOperator
 
+from etl.check import check
 from etl.extract import extract
 from etl.transform import transform
 from etl.load import load
@@ -51,6 +53,12 @@ with DAG(
     tags=["etl", "climate", "yhz"],
 ) as dag:
 
+    check_task = ShortCircuitOperator(
+        task_id="check",
+        python_callable=check,
+        op_kwargs={"db_path": DB_PATH},
+    )
+
     extract_task = PythonOperator(
         task_id="extract",
         python_callable=extract,
@@ -67,4 +75,4 @@ with DAG(
         op_kwargs={"db_path": DB_PATH},
     )
 
-    extract_task >> transform_task >> load_task
+    check_task >> extract_task >> transform_task >> load_task
