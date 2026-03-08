@@ -39,7 +39,7 @@ DB_PATH = os.environ.get("YHZ_DB_PATH", "/opt/airflow/data/yhz_db.sqlite")
 default_args = {
     "owner": "data-engineering",
     "retries": 3,
-    "retry_delay": timedelta(minutes=5),
+    "retry_delay": timedelta(minutes=60),
     "email_on_failure": False,
 }
 
