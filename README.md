@@ -1,144 +1,150 @@
-# System Engineer Assessment
+# YHZ Geomet Hourly Pipeline
 
-## Scenario
-You are tasked with designing a production-ready data pipeline that extracts data from a public API endpoint, applies necessary transformations, and loads the results into a database table. The solution should be suitable for deployment in an operational environment.
+## Overview
 
-This assessment is conducted through GitHub. Your submission will be through your own private Github repository (see How to Submit below).
+This is a production-ready ETL pipeline that extracts hourly climate data for Halifax Stanfield International Airport (climate station `8202251`) from Environment Canada's Geomet API, transforms it, and loads it into a SQLite database. The pipeline is orchestrated with Apache Airflow and fully containerized with Docker.
 
+- **Source API**: `https://api.weather.gc.ca/collections/climate-hourly/items`
+- **Target table**: `hiaa_geomet_hourly` (SQLite)
+- **Schedule**: Daily at 04:00 UTC (automatically, no manual intervention required)
 
-### Production Principles
-Our philiosophy of "production" is that systems are expected to operate reliably, predictably, and without manual intervention. This section outlines the foundational principles that guide how we design, deploy, and operate production workloads.
+---
 
-* automation
-* reproducibility and portability
-* scalable
-* documented
+## Getting Started
 
+### Prerequisites
 
-### Pipeline Principles
-At Halifax Stanfield, production data pipelines are built using a pipeline-as-code approach. Our principles emphasize maintainability, observability, and reliability, treating data workflows as engineered systems rather than adhoc scripts. Additional information and examples are available <a href="https://whipson.github.io/maestro/index.html" target="_blank">here</a>.
+- [Docker](https://docs.docker.com/get-docker/) (v20.10+)
+- [Docker Compose](https://docs.docker.com/compose/install/) (v2.0+)
 
+No other dependencies need to be installed manually — everything runs inside Docker containers.
 
-### Production Environment
-Although **you are not responsible for deploying or orchestrating the pipeline**, your solution must be able to executed on a production-grade server. You can assume the following about the production server.
+### Setup
 
-* Operating system is Linux
-* It will have access to the internet
-* Any system libraries or software your solution requires can be installed via standard linux commands provided that these steps are documented and follow our production principles
+**Linux / macOS**
 
+```bash
+# Clone the repository
+git clone https://github.com/sivasubramanian8055/system-Engineer-Assessment
+cd system-Engineer-Assessment
 
-### Assessment Instructions
-You are asked to develop a pipeline that will extract data from a public climate API endpoint, transform the incoming data, and load it to an existing SQLite table. You should assume this pipeline would output data into the existing table in a continuous, scheduled manner. 
+# Start the full stack (Airflow + PostgreSQL)
+docker compose up -d
 
-The endpoint you will extract from is the Geomet hourly climate API endpoint: `https://api.weather.gc.ca/collections/climate-hourly/items`
+# Follow initialization logs — wait for airflow-init to complete (~60 seconds)
+docker compose logs -f airflow-init
+```
 
-The Swagger documentation for the entire Geomet API is available <a href="https://api.weather.gc.ca/openapi?f=html" target="_blank">here</a>.
+**Windows (PowerShell or Command Prompt)**
 
-Here are the detailed requirements of your pipeline:
+```powershell
+# Clone the repository
+git clone https://github.com/sivasubramanian8055/system-Engineer-Assessment
+cd system-Engineer-Assessment
 
-* Extract hourly climate data for the latest available full date and where the CLIMATE_IDENTIFIER is `8202251`
-* Match the incoming data with the schema for the existing `yhz_db.hiaa_geomet_hourly` table
-* Perform a transformation on numeric columns converting NA/NULL values to 0
-* Add a new column called `insert_time` corresponding to the current UTC timestamp (i.e., the time the data is being inserted)
-* Load the transformed data into the existing SQLite table `yhz_db.hiaa_geomet_hourly`.
+# Start the full stack
+docker compose up -d
 
+# Follow initialization logs
+docker compose logs -f airflow-init
+```
 
-### Deliverable
-The deliverable is a production-oriented data pipeline that satisfies the scenario and aligns with production principles. The submission should include:
+Once `airflow-init` exits with code 0, the stack is ready.
 
-- Code required to extract, transform, and load data from the API into a database table
-- README.md describing the solution and how to run it in production
-- If applicable, configuration and system instructions necessary to execute the solution
-- If applicable, packaging or runtime artifacts required to execute the solution
+### Stopping the Stack
 
-The solution should be complete enough to evaluate structure, production thinking, and operational readiness, while remaining proportionate to the scope of the assignment.
+```bash
+# Stop containers (data is preserved)
+docker compose down
+```
 
+---
 
-### Assessment Evaluation Rubric
-The following are the independent evaluation criteria for the assessment.
+### Triggering the DAG
 
-| **Evaluation Area** | **Value** |
-| ------- | :----: |
-| Pipeline code | 50% |
-| Production principles | 30% |
-| Runable | 20% |
+The pipeline runs automatically at **04:00 UTC daily**. To trigger it on demand:
 
+#### Via the Airflow UI
 
-#### Exclusions from Evaluation
+1. Open [http://localhost:8080](http://localhost:8080) in your browser
+2. Log in with username `admin` and password `admin`
+3. Find the `yhz_geomet_hourly` DAG in the DAG list
+4. Click the **Trigger DAG** button (▶) on the right side of the row
+5. Confirm in the dialog — the run will appear under the **Runs** column
 
-The assessment is designed to evaluate engineering judgment and production-oriented thinking. The following elements will not factor into scoring:
+#### Via the Command Line
 
-- *Algorithmic efficiency or optimization*  
-Performance tuning is not a focus of this exercise
-- *Code style or elegance*  
-Stylistic preferences or personal conventions will not be evaluated
-- *Perfect execution*  
-A non-executable submission will not automatically result in failure. Clear intent, sound structure, and well-documented reasoning will still be considered
-- *Programming language choice*  
-Any language or framework may be used
+**Linux / macOS**
 
+```bash
+docker compose exec airflow-scheduler airflow dags trigger yhz_geomet_hourly
+```
 
-Candidates are also not expected to invest effort in the following areas unless directly relevant to your design:
+**Windows**
 
-- CI/CD pipeline implementation
-- Enterprise-grade security hardening
-- Extensive test suites or performance benchmarking
-- Infrastructure provisioning beyond what is required to demonstrate execution
-- UI development or dashboards
+```powershell
+docker compose exec airflow-scheduler airflow dags trigger yhz_geomet_hourly
+```
 
-Submissions should remain proportionate to the scope of the scenario. Depth of engineering thinking is valued more than breadth of additional features.
+The command is identical on both platforms since it runs inside the Linux container.
 
+---
 
-#### Pipeline Code
-When reviewing the pipeline code, evaluation will focus on the following:
+### Viewing Results
 
-- clarity of intent
-- pipeline logic
-- structure and organization
-- maintainability
+Once the DAG has completed, query the database to verify data was loaded.
 
+**From the host machine — Linux / macOS**
 
-#### Production Principles
-Evaluation will focus on how well the solution reflects production-oriented thinking, including:
+```bash
+sqlite3 data/yhz_db.sqlite \
+  "SELECT local_date, COUNT(*) as records FROM hiaa_geomet_hourly GROUP BY local_date ORDER BY local_date DESC;"
+```
 
-- automation
-- operational readiness
-- reproducibility and portability
-- dependency management
+**From the host machine — Windows**
 
+```powershell
+sqlite3 data\yhz_db.sqlite "SELECT local_date, COUNT(*) as records FROM hiaa_geomet_hourly GROUP BY local_date ORDER BY local_date DESC;"
+```
+A successful run will show one date row with `24` records (one per hour).
 
-#### Runable
-Evaluation will focus on how easily the solution can be executed in a clean environment, including:
+---
 
-- Low-friction execution
-- Self-contained packaging
-- System instructions
+## Architecture
 
+The pipeline is an Airflow DAG with five sequential tasks:
 
-## How to Submit
-This assessment is to be completed using GitHub as the primary collaboration and submission mechanism. You must create your own **private** repository containing your solution and the copied `yhz_db.sqlite` file from this repository. 
+![DAG Architecture](assets/dag-arch.jpg)
 
-### Step 1: Create your repo with the copied sqlite database
+| Task | Module | Description |
+|------|--------|-------------|
+| `check` | `etl/validation.py` | Validates DB state before fetching; skips the run if today's 24 records already exist; clears partial loads |
+| `extract` | `etl/extract.py` | Queries the API to find the latest available date, then paginates and fetches all 24 hourly records |
+| `transform` | `etl/transform.py` | Maps API field names to DB column names; coerces numeric `NULL`s to `0`; stamps a UTC `insert_time` |
+| `load` | `etl/load.py` | Batch-inserts all transformed records into `hiaa_geomet_hourly` using a single parameterized `executemany()` call |
+| `check_load` | `etl/validation.py` | Verifies exactly 24 records were inserted by the load task; fails the pipeline if the count does not match |
 
-Either download and copy the `yhz_db.sqlite` file from this repo into your own repository OR import the current repository into your own private repository (see <a href="https://github.com/new/import" target="_blank">here</a>.)
+**Task flow**: `check → extract → transform → load → check_load`
 
-**DO NOT FORK this repository! Forked repositories cannot be made private, meaning your solution will be publicly viewable**
+Data is passed between tasks using Airflow XCom (in-memory key-value store). The `check` task uses a `ShortCircuitOperator` — if data is already complete it returns `False` and all downstream tasks are skipped automatically. The `check_load` task reads the row count returned by `load` via XCom and raises an error if it is not exactly 24.
 
-### Step 2: Invite us to your private repo
+---
 
-Access to your repository must be granted to the following GitHub users:
+## File Structure
 
-- Will Hipson (`whipson`)
-- Ryan Garnett (`ryangarnett`)
-
-Invite us by going to **Settings > Access > Collaborators**
-
-Any questions related to the assessment should be raised as a GitHub Issue within your repository. Please tag both ryangarnett and whipson to ensure visibility and response.
-
-### Step 3: Create a pull request to the main branch
-
-When you've finished your work create a pull request to your main branch and tag `ryangarnett` as reviewer. It's OK to do the bulk of your development in the main branch - we just want you to use a pull request with a review as the main signal for your work being complete.
-
-You must create the pull request with `ryangarnett` as the reviewer before the assignmment due date as indicated in your invitation email.
-
-***The use of Generative AI is acceptable for this assignment***
+```
+.
+├── docker-compose.yml              # Airflow + PostgreSQL stack definition
+├── requirements.txt                # Python dependencies
+├── data/
+│   └── yhz_db.sqlite               # SQLite database (mounted into container at runtime)
+└── pipeline/
+    └── dags/
+        ├── yhz_geomet_hourly_dag.py    # Airflow DAG definition and task wiring
+        └── etl/
+            ├── __init__.py
+            ├── validation.py           # Pre-run idempotency check and post-load record count validation
+            ├── extract.py              # API extraction task
+            ├── transform.py            # Field mapping and data cleaning task
+            └── load.py                 # SQLite insert task
+```

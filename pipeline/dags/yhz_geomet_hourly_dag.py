@@ -15,6 +15,7 @@ check     → Validates DB state; skips downstream tasks if data is already comp
 extract   → Calls the Geomet API and returns raw JSON feature properties.
 transform → Renames fields, coerces numeric nulls to 0, attaches insert_time.
 load      → Inserts transformed rows into the SQLite table.
+check_load → Verifies exactly 24 records were inserted; fails the task otherwise.
 
 Configuration
 -------------
@@ -29,7 +30,7 @@ from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.operators.python import PythonOperator, ShortCircuitOperator
 
-from etl.check import check
+from etl.validation import validate_db_state, validate_load
 from etl.extract import extract
 from etl.transform import transform
 from etl.load import load
@@ -55,7 +56,7 @@ with DAG(
 
     check_task = ShortCircuitOperator(
         task_id="check",
-        python_callable=check,
+        python_callable=validate_db_state,
         op_kwargs={"db_path": DB_PATH},
     )
 
@@ -75,4 +76,12 @@ with DAG(
         op_kwargs={"db_path": DB_PATH},
     )
 
-    check_task >> extract_task >> transform_task >> load_task
+    # If check_load fails (inserted record count != 24), Airflow will mark the task as failed.
+    # To receive an email alert on failure, set "email_on_failure": True in default_args above
+    # and add an "email" key with the recipient address(es), e.g. "email": ["alerts@example.com"].
+    check_load_task = PythonOperator(
+        task_id="check_load",
+        python_callable=validate_load,
+    )
+
+    check_task >> extract_task >> transform_task >> load_task >> check_load_task

@@ -26,6 +26,7 @@ def fetch_latest_date() -> str:
         "f": "json",
         "limit": 1,
         "sortby": "-LOCAL_DATE",
+        "skipGeometry": "true",
     }
     response = requests.get(API_BASE_URL, params=params, timeout=REQUEST_TIMEOUT)
     response.raise_for_status()
@@ -57,6 +58,7 @@ def fetch_records_for_date(date: str) -> list[dict]:
             "f": "json",
             "limit": PAGE_LIMIT,
             "offset": offset,
+            "skipGeometry": "true",
         }
         response = requests.get(API_BASE_URL, params=params, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()

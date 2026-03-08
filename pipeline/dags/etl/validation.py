@@ -16,7 +16,7 @@ TABLE_NAME = "hiaa_geomet_hourly"
 EXPECTED_HOURLY_RECORDS = 24
 
 
-def check(db_path: str, **context) -> bool:
+def validate_db_state(db_path: str, **context) -> bool:
     """
     Airflow task callable: validate DB state before running ETL.
     Args:
@@ -54,3 +54,18 @@ def check(db_path: str, **context) -> bool:
             )
 
     return True
+
+
+def validate_load(**context) -> None:
+    """
+    Airflow task callable: verify 24 records were inserted by the load task.
+    Raises ValueError if the count does not match, failing the task.
+    """
+    ti = context["ti"]
+    inserted: int = ti.xcom_pull(task_ids="load")
+    logger.info("Load check — inserted: %d, expected: %d", inserted, EXPECTED_HOURLY_RECORDS)
+    if inserted != EXPECTED_HOURLY_RECORDS:
+        raise ValueError(
+            f"Load check failed: expected {EXPECTED_HOURLY_RECORDS} records but got {inserted}"
+        )
+    logger.info("Load check passed: %d records inserted", inserted)
